@@ -8,7 +8,11 @@ enum class LogLevel { Debug, Info, Warn, Error };
 using LogSink = void (*)(LogLevel, const char *line);
 void set_log_sink(LogSink s);
 void set_log_debug(bool on);
+#ifdef __MINGW32__  // (its "printf" is MSVCRT's format check; C++ there uses MinGW's C99 printf: %zu, %lld)
+void logf(LogLevel l, const char *fmt, ...) __attribute__((format(gnu_printf, 2, 3)));
+#else
 void logf(LogLevel l, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+#endif
 }  // namespace kp
 
 #define KP_LOGD(...) ::kp::logf(::kp::LogLevel::Debug, __VA_ARGS__)

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# The desktop app for Windows, cross-compiled on Linux with MinGW-w64 (native/cmake/mingw-w64.cmake): the radio native
+# (libusb on the WinUSB driver), the web version's page in an Edge/Chrome app window. Out: build/windows/kepyur-desktop/
+# (Kepyur.exe, its DLLs, site\, README.txt) and build/windows/kepyur-desktop-windows.zip.
+# Needs: the toolchain file's packages, Node/npm, and the mipsel binutils the radio needs on Linux too
+# (KEPYUR_MIPS_PREFIX). Also builds kp_desktop_sim.exe (the app against a recording, KP_SIM_FILE) in build/windows.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+TRIPLE=${MINGW_TRIPLE:-x86_64-w64-mingw32}
+SYSROOT=${MINGW_SYSROOT:-/usr/$TRIPLE/sys-root/mingw}
+B=$ROOT/build/windows
+command -v "$TRIPLE-g++" >/dev/null || { echo "no $TRIPLE-g++: sudo dnf install mingw64-gcc-c++ mingw64-libusb1 mingw64-winpthreads-static" >&2; exit 1; }
+[[ -f $SYSROOT/lib/pkgconfig/libusb-1.0.pc ]] || { echo "no libusb for Windows in $SYSROOT: sudo dnf install mingw64-libusb1" >&2; exit 1; }
+
+npm ci --prefix "$ROOT/web/app" --no-audit --no-fund
+npm run build --prefix "$ROOT/web/app"
+cmake -S "$ROOT/native" -B "$B" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ROOT/native/cmake/mingw-w64.cmake" \
+  -DMINGW_TRIPLE="$TRIPLE" -DMINGW_SYSROOT="$SYSROOT" -DCMAKE_BUILD_TYPE=Release -DKEPYUR_RADIO=ON >/dev/null
+ninja -C "$B" kp_desktop kp_desktop_sim
+
+OUT=$B/kepyur-desktop
+rm -rf "$OUT" "$B/kepyur-desktop-windows.zip"
+mkdir -p "$OUT"
+cp "$B/kp_desktop.exe" "$OUT/Kepyur.exe"
+"$TRIPLE-strip" "$OUT/Kepyur.exe"
+cp -r "$ROOT/build/web/site" "$OUT/site"
+# the DLLs it needs that Windows does not have, from the sysroot (and theirs in turn)
+need() { "$TRIPLE-objdump" -p "$1" | sed -n 's/^\s*DLL Name: //p'; }
+todo=("$OUT/Kepyur.exe")
+while ((${#todo[@]})); do
+  f=${todo[0]}; todo=("${todo[@]:1}")
+  for d in $(need "$f"); do
+    src=$SYSROOT/bin/$d
+    if [[ -f $src && ! -f $OUT/$d ]]; then cp "$src" "$OUT/"; todo+=("$OUT/$d"); fi
+  done
+done
+cat >"$OUT/README.txt" <<'TXT'
+Kepyur desktop for Windows: analog and HDZero FPV video from a TP-Link Archer T4U v3 / T3U / T3U Plus
+(RTL8812BU) adapter, with the receiver running natively (no WebUSB).
+
+Once: give the adapter the WinUSB driver with Zadig (https://zadig.akeo.ie/): Options > List All Devices,
+pick the adapter ("802.11ac NIC", USB ID 2357 0138 / 012D / 0115 or 0BDA B812), WinUSB, Replace Driver.
+If the adapter shows up under Network adapters again, Windows put its Realtek Wi-Fi driver back: run Zadig again
+(and see the Kepyur README's Windows section for keeping it).
+
+Run: Kepyur.exe. It opens in a window of Edge or Chrome (its own profile; your browser is untouched) and
+ends when you close that window. Keep the folder together (site\ and the DLLs beside the .exe).
+Windows may warn that the program is unrecognised (it is not signed): More info > Run anyway.
+Start it from a terminal (or with --console) to see its log; Kepyur.exe --help lists the options.
+TXT
+(cd "$B" && zip -qr kepyur-desktop-windows.zip kepyur-desktop)
+ls -la "$OUT"
+echo "built $B/kepyur-desktop-windows.zip"

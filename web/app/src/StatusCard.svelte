@@ -5,7 +5,9 @@
   import Button from './widgets/Button.svelte';
   import { AppState, Tone } from './lib/signal.js';
   import { toneVar } from './lib/tone.js';
-  let { app, mode = 'run', onguide } = $props();
+  import Troubleshooting from './Troubleshooting.svelte';
+  // os, native: which help the Troubleshooting section shows (lib/platform.js; the desktop app or the web version)
+  let { app, mode = 'run', onguide, os = 'other', native = false } = $props();
   // the first visit's set-up should take seconds; past 20 s the browser will not do it (a private window, blocked storage)
   let slow = $state(false);
   if (mode === 'prepare') setTimeout(() => (slow = true), 20000);
@@ -38,11 +40,10 @@
         buttons: [tryAgain] };
       case AppState.ERROR: return { icon: 'warning', tone: Tone.CRITICAL, title: app.errorTitle, body: app.errorBody, detail: app.errorDetail,
         buttons: [tryAgain, { label: copied ? 'Copied' : 'Copy details', onclick: copy },
-          ...(app.driverHint ? [{ label: 'Set up the driver (Windows)', onclick: onguide }] : [])] };
+          ...(app.driverHint ? [{ label: 'Setup and troubleshooting', onclick: onguide }] : [])] };
       default: return { icon: 'usb', tone: Tone.TEXT, title: 'Plug in the adapter',
         body: 'Plug your TP-Link Archer T4U v3, T3U or T3U Plus into a USB 3 port, then click Connect.',
-        buttons: [{ label: 'Connect', icon: 'usb', primary: true, onclick: () => app.connect(true) },
-          { label: 'First time on Windows?', onclick: onguide }] };
+        buttons: [{ label: 'Connect', icon: 'usb', primary: true, onclick: () => app.connect(true) }], help: true };
     }
   });
 </script>
@@ -56,6 +57,12 @@
     {#if card.detail}<p class="detail">{card.detail}</p>{/if}
     {#if card.buttons.length}
       <div class="row">{#each card.buttons as b}<Button {...b} />{/each}</div>
+    {/if}
+    {#if card.help}
+      <details class="trouble">
+        <summary>Troubleshooting</summary>
+        <div class="help"><Troubleshooting {os} {native} /></div>
+      </details>
     {/if}
   </div>
 </div>
@@ -74,4 +81,11 @@
   .body { margin: 12px 0 0; font: 400 15px/1.2 var(--sans); color: var(--text2); }
   .detail { margin: 12px 0 0; font: 400 12px var(--mono); color: var(--text3); overflow-wrap: anywhere; }
   .row { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .trouble { margin-top: 20px; width: min(740px, calc(100vw - 32px)); }  /* wider than the card's column: the commands fit */
+  .trouble summary { text-align: center; }
+  .trouble summary { cursor: pointer; font: 500 14px var(--sans); color: var(--text2); list-style-position: inside; }
+  .trouble summary:hover { color: var(--text); }
+  .trouble summary:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+  .help { margin-top: 10px; max-height: 48vh; overflow-y: auto; padding: 4px 14px 12px; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--surface); }
 </style>

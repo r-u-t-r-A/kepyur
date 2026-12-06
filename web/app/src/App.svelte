@@ -15,25 +15,34 @@
   import { AppState } from './lib/signal.js';
   import { fakeWorker, fakeUsb, fakeScenario } from './lib/fakeworker.js';
   import { startupMode } from './lib/startup.js';
+  import { createNativeUsb } from './lib/nativeusb.js';
+  import { osOf } from './lib/platform.js';
 
   const q = new URLSearchParams(location.search);
   const FAKE = q.has('fake');
   const DEBUG = q.has('debug');
+  // ?native: the desktop app (native/tools/kp_desktop.cpp): the radio runs natively, reached over a socket; no
+  // WebUSB, no WebAssembly, no isolation needed
+  const NATIVE = !FAKE && q.has('native');
+  const OS = osOf(); // which setup help the start card and the guide show
   let worker, usb;
   if (FAKE) {
     worker = fakeWorker();
     fakeScenario(worker);
     usb = fakeUsb(1);
     globalThis.__usb = usb; // ?fake: unplug() / replug() from the console
+  } else if (NATIVE) {
+    worker = new Worker('./native-worker.js', { type: 'module' });
   }
-  const mode = FAKE ? 'run' : startupMode({ isolated: globalThis.crossOriginIsolated === true, serviceWorker: 'serviceWorker' in navigator,
+  const mode = FAKE || NATIVE ? 'run' : startupMode({ isolated: globalThis.crossOriginIsolated === true, serviceWorker: 'serviceWorker' in navigator,
     secure: globalThis.isSecureContext === true, usb: !!navigator.usb });
-  if (!FAKE) {
+  if (!FAKE && !NATIVE) {
     usb = mode === 'run' ? navigator.usb : null;
     // the radio, a path per build; not started while it could not run (no isolation yet): a worker that waits
     worker = mode === 'run' ? new Worker(`./r/${__BUILD__}/worker.js`, { type: 'module' }) : { postMessage() {}, onmessage: null };
   }
   const radio = createRadio(worker);
+  if (NATIVE) usb = createNativeUsb(radio);
   const app = createApp({ radio, usb, prefs: makePrefs(browserStorage()) });
   globalThis.kpApp = app; // the console and the headless checks
 
@@ -108,8 +117,8 @@
     ontune={(t) => { tune = false; app.pick(t); }} onback={() => { tune = false; app.panelShown = true; }} />
 {/if}
 {#if settings && running}<SettingsScreen {app} debug={DEBUG} onback={() => (settings = false)} />{/if}
-{#if showCard}<StatusCard {app} {mode} onguide={() => (guide = true)} />{/if}
-{#if guide}<DriverGuide onback={() => (guide = false)} />{/if}
+{#if showCard}<StatusCard {app} {mode} os={OS} native={NATIVE} onguide={() => (guide = true)} />{/if}
+{#if guide}<DriverGuide os={OS} native={NATIVE} onback={() => (guide = false)} />{/if}
 {#if DEBUG}<Debug {app} />{/if}
 
 <style>

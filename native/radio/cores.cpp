@@ -1,6 +1,6 @@
 #include "cores.h"
 
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(_WIN32)
 #include <sched.h>
 #endif
 
@@ -8,8 +8,8 @@
 
 namespace kp {
 
-#ifdef __EMSCRIPTEN__
-// a browser has no affinity calls and no cpufreq: every core alike, nothing pinned
+#if defined(__EMSCRIPTEN__) || defined(_WIN32)
+// a browser has no affinity calls and no cpufreq: every core alike, nothing pinned (Windows: left to its scheduler)
 int fastest_core(bool *alone) {
   if (alone) *alone = false;
   return -1;

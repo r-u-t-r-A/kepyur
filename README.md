@@ -74,10 +74,26 @@ Settings and the readout.
 
 - **Windows:** swap the adapter's driver for WinUSB once with [Zadig](https://zadig.akeo.ie/) (Options → List All
   Devices → the adapter, e.g. "802.11ac NIC" with USB ID 2357 0115 → WinUSB → Replace Driver). The page walks
-  you through it under "First time on Windows?". Untested so far: reports welcome (open the page with `?debug`
+  you through it under Troubleshooting on its start screen (only the steps for your system are shown). Untested so far: reports welcome (open the page with `?debug`
   and use Copy report).
 - **Linux:** keep the `rtw88_8822bu` driver off the adapter and give your user access to it (a udev rule).
 - **macOS:** nothing to set up.
+
+## Linux desktop app
+
+`kp_desktop` is the web version's interface in an app window of its own, with the radio running natively
+(libusb, as `kp_live`) instead of in the browser. Nothing goes through WebUSB, so there's no "USB link unstable"
+from a browser that can't keep up with 12,000+ USB transfers a second.
+
+- Build: `scripts/build-desktop-gui.sh` (`--install` also adds Kepyur to the app menu). Needs Chrome, Chromium or
+  Edge for the window (`--browser PATH` to choose); it uses a profile of its own, so your browser is untouched.
+- Run: `build/desktop/kp_desktop` (`--debug`: the `?debug` overlay with Copy report). Closing the window ends it. The same Linux setup as the web version (keep
+  `rtw88_8822bu` off the adapter, the udev rule), and close any Kepyur browser tab first: only one program can
+  hold the adapter.
+- How it works: the page is served on `127.0.0.1:47800` (`?native`) and talks to the radio over a WebSocket that
+  only this page may open; `public/native-worker.js` stands in for the WebAssembly worker and `src/lib/nativeusb.js`
+  for `navigator.usb`.
+- Without an adapter: `KP_SIM_FILE=rec.cs16 build/desktop/kp_desktop_sim` plays a 40 MS/s recording as one.
 
 ## Known issues
 

@@ -14,8 +14,16 @@
 #include "stream88xx.h"
 #include "stream_cu.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
 
 namespace kp {
 
@@ -31,9 +39,16 @@ double thread_cpu_s() {
 }
 
 void boost_thread(const char *what, int nice) {
+#ifdef _WIN32
+  // Windows has no nice values: -19 (the USB stream) is time-critical, the others (-10) highest; any user may
+  const int prio = nice <= -15 ? THREAD_PRIORITY_TIME_CRITICAL : nice < 0 ? THREAD_PRIORITY_HIGHEST : THREAD_PRIORITY_NORMAL;
+  const bool ok = SetThreadPriority(GetCurrentThread(), prio) != 0;
+  KP_LOGI("radio: %s thread %lu priority %d: %s", what, GetCurrentThreadId(), prio, ok ? "ok" : "refused");
+#else
   const int tid = static_cast<int>(gettid());
   const int rc = setpriority(PRIO_PROCESS, tid, nice);
   KP_LOGI("radio: %s thread %d nice %d: %s", what, tid, nice, rc == 0 ? "ok" : "refused");
+#endif
 }
 
 namespace {

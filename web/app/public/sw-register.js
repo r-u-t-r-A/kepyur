@@ -3,7 +3,8 @@
 // start-up when a new deploy is waiting (it takes over, then the page loads from it).
 (() => {
   const sw = navigator.serviceWorker;
-  if (!sw || !window.isSecureContext) return;
+  // ?native: the desktop app serves the page itself and needs neither isolation nor an offline copy
+  if (!sw || !window.isSecureContext || new URLSearchParams(location.search).has('native')) return;
   let reloading = false;
   let starting = true; // the first seconds: nothing is flying yet
   setTimeout(() => (starting = false), 3000);

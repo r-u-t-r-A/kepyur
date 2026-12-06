@@ -151,6 +151,19 @@ if(NOT ANDROID)
     add_executable(kp_live tools/kp_live.cpp)
     target_link_libraries(kp_live PRIVATE kepyur_radio Threads::Threads)
     target_compile_options(kp_live PRIVATE -O2 -Wall)
+    # kp_desktop: the web version's page (build/web/site) in an app window, with the radio native, as kp_live
+    add_executable(kp_desktop tools/kp_desktop.cpp)
+    target_link_libraries(kp_desktop PRIVATE kepyur_radio Threads::Threads)
+    target_compile_options(kp_desktop PRIVATE -O2 -Wall)
+    # kp_desktop_sim: the same with kp_sim's simulated receiver (KP_SIM_FILE): the app without an adapter
+    add_executable(kp_desktop_sim tools/kp_desktop.cpp ${KEPYUR_RADIO_SOURCES} tools/sim_receiver.cpp)
+    target_include_directories(kp_desktop_sim PRIVATE radio)
+    target_link_libraries(kp_desktop_sim PRIVATE kepyur_dsp hdz_dsp wsdrcore Threads::Threads)
+    target_compile_options(kp_desktop_sim PRIVATE -O2 -Wall)
+    if(WIN32)  # Winsock
+      target_link_libraries(kp_desktop PRIVATE ws2_32)
+      target_link_libraries(kp_desktop_sim PRIVATE ws2_32)
+    endif()
     # kp_live with a simulated receiver that plays a recording back as a tunable adapter (KP_SIM_FILE):
     # the scan -> pick -> watch flow end to end without hardware. sim_receiver.o supplies every
     # wsdr::Receiver symbol, so the archive's receiver.o is never pulled in.
