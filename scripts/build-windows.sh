@@ -36,10 +36,10 @@ while ((${#todo[@]})); do
 done
 cat >"$OUT/README.txt" <<'TXT'
 Kepyur desktop for Windows: analog and HDZero FPV video from a TP-Link Archer T4U v3 / T3U / T3U Plus
-(RTL8812BU) adapter, with the receiver running natively (no WebUSB).
+or Cudy WU1400 (RTL8812BU) adapter, with the receiver running natively (no WebUSB).
 
 Once: give the adapter the WinUSB driver with Zadig (https://zadig.akeo.ie/): Options > List All Devices,
-pick the adapter ("802.11ac NIC", USB ID 2357 0138 / 012D / 0115 or 0BDA B812), WinUSB, Replace Driver.
+pick the adapter ("802.11ac NIC", USB ID 2357 0138 / 012D / 0115, or 0BDA B812 for the Cudy WU1400), WinUSB, Replace Driver.
 If the adapter shows up under Network adapters again, Windows put its Realtek Wi-Fi driver back: run Zadig again
 (and see the Kepyur README's Windows section for keeping it).
 

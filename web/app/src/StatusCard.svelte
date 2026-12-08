@@ -42,7 +42,7 @@
         buttons: [tryAgain, { label: copied ? 'Copied' : 'Copy details', onclick: copy },
           ...(app.driverHint ? [{ label: 'Setup and troubleshooting', onclick: onguide }] : [])] };
       default: return { icon: 'usb', tone: Tone.TEXT, title: 'Plug in the adapter',
-        body: 'Plug your TP-Link Archer T4U v3, T3U or T3U Plus into a USB 3 port, then click Connect.',
+        body: 'Plug your TP-Link Archer T4U v3, T3U, T3U Plus or Cudy WU1400 into a USB 3 port, then click Connect.',
         buttons: [{ label: 'Connect', icon: 'usb', primary: true, onclick: () => app.connect(true) }], help: true };
     }
   });

@@ -5,7 +5,7 @@ import { scanSystems } from './panel.js';
 import { SignalTracker, AppState, Sheet, sheetFor } from './signal.js';
 import { HDZERO, ANALOG, DIV_BEST, DIV_COMBINE } from './kinds.js';
 
-// T4U v3, T3U, T3U Plus; Realtek's own 8812BU id
+// T4U v3, T3U, T3U Plus; Realtek's own 8812BU id (Cudy WU1400 and generic adapters)
 export const ADAPTERS = [0x0115, 0x012d, 0x0138].map((productId) => ({ vendorId: 0x2357, productId }))
   .concat({ vendorId: 0x0bda, productId: 0xb812 });
 export const ours = (d) => ADAPTERS.some((a) => a.vendorId === d.vendorId && a.productId === d.productId);

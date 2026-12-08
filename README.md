@@ -40,6 +40,7 @@ eye on your own quad, with no goggles and no receiver module.
 | TP-Link Archer T4U v3 | `2357:0115` | Tested |
 | TP-Link Archer T3U | `2357:012d` | Tested |
 | TP-Link Archer T3U Plus | `2357:0138` | Tested |
+| Cudy WU1400 | `0bda:b812` | Tested (Linux desktop app: 0 restarts at 20 and 40 MS/s) |
 | Other RTL8812BU adapters with Realtek's own ID | `0bda:b812` | Should work, untested |
 
 Have another USB 3 adapter that [devourer](https://github.com/OpenIPC/devourer) supports? It can be supported

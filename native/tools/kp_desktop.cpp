@@ -283,7 +283,7 @@ std::string port_path(libusb_device *d) {
   return s;
 }
 
-// kepyur's adapters (web/app/src/lib/app.svelte.js ADAPTERS)
+// kepyur's adapters (web/app/src/lib/app.svelte.js ADAPTERS; 0bda:b812 is also the Cudy WU1400's)
 bool ours(uint16_t vid, uint16_t pid) {
   return (vid == 0x2357 && (pid == 0x0115 || pid == 0x012d || pid == 0x0138)) || (vid == 0x0bda && pid == 0xb812);
 }

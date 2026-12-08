@@ -224,7 +224,7 @@ open class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------------------------------- USB
-    private fun ours(d: UsbDevice) = // T4U v3, T3U, T3U Plus; Realtek's own 8812BU id
+    private fun ours(d: UsbDevice) = // T4U v3, T3U, T3U Plus; Realtek's own 8812BU id (Cudy WU1400 and generic adapters)
         (d.vendorId == 0x2357 && d.productId in setOf(0x0115, 0x012d, 0x0138)) ||
             (d.vendorId == 0x0bda && d.productId == 0xb812)
 
@@ -481,7 +481,7 @@ open class MainActivity : Activity() {
         val again = { c: Context -> primaryButton(c, "Try again", R.drawable.ic_refresh) { closeRadio(); state = AppState.NO_ADAPTER; connect() } }
         when (s) {
             AppState.NO_ADAPTER -> showCard(CardSpec(R.drawable.ic_usb, Tone.TEXT, false, "Plug in the adapter",
-                "Connect the TP-Link Archer T4U v3 to your phone's USB-C port with a USB 3 OTG cable.", "Waiting for the adapter…", emptyList()))
+                "Connect the TP-Link Archer T4U v3 (or T3U, T3U Plus, Cudy WU1400) to your phone's USB-C port with a USB 3 OTG cable.", "Waiting for the adapter…", emptyList()))
             AppState.PERMISSION -> showCard(CardSpec(R.drawable.ic_permission, Tone.TEXT, false, "Allow Kepyur to use the adapter",
                 "Android will ask for permission. Tap Allow, and tick \u201cAlways open Kepyur\u201d to skip this next time.", null,
                 listOf({ c: Context -> primaryButton(c, "Ask again") { connect() } })))

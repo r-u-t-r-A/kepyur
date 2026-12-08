@@ -6,6 +6,6 @@
     <usb-device vendor-id="9047" product-id="301" />
     <!-- TP-Link Archer T3U Plus (RTL8812BU) -->
     <usb-device vendor-id="9047" product-id="312" />
-    <!-- Realtek RTL8812BU -->
+    <!-- Realtek RTL8812BU (Realtek's own id: Cudy WU1400 and generic adapters) -->
     <usb-device vendor-id="3034" product-id="47122" />
 </resources>

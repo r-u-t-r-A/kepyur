@@ -32,7 +32,8 @@
       <li>Plug in the adapter and download <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a>.</li>
       <li>Run it and turn on <b>Options → List All Devices</b>.</li>
       <li>Pick the adapter (it shows as <b>802.11ac NIC</b>). Check the USB ID reads <b>2357 0115</b> (T4U v3),
-      <b>2357 012D</b> (T3U), <b>2357 0138</b> (T3U Plus) or <b>0BDA B812</b>. Another ID is another device: pick
+      <b>2357 012D</b> (T3U), <b>2357 0138</b> (T3U Plus) or <b>0BDA B812</b> (Cudy WU1400 and other RTL8812BU
+      adapters). Another ID is another device: pick
       again.</li>
       <li>Choose <b>WinUSB</b> and click <b>Replace Driver</b>, wait for "successfully", then replug the adapter.</li>
     </ol>
@@ -81,7 +82,7 @@
   <ul>
     <li>Plug the adapter straight into a <b>USB 3</b> port (usually blue or marked SS), without a hub or a long
     extension. On USB 2 there is no video.</li>
-    <li>Only the TP-Link Archer T4U v3, T3U and T3U Plus (and other RTL8812BU adapters) work; RTL8812AU, CU and EU
+    <li>Only the TP-Link Archer T4U v3, T3U and T3U Plus, the Cudy WU1400 (and other RTL8812BU adapters) work; RTL8812AU, CU and EU
     adapters cannot.</li>
     {#if native}
       <li>Still stuck: start Kepyur with <code>--debug</code> (from a terminal: its log is there too) and use
