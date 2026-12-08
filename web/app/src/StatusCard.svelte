@@ -38,6 +38,23 @@
       case AppState.USB2: return { icon: 'warning', tone: Tone.CAUTION, title: 'The adapter is running at USB 2',
         body: 'Video needs USB 3. Plug the adapter into a USB 3 port (usually blue), not a hub or a USB 2 port, and replug it.',
         buttons: [tryAgain] };
+      case AppState.NEEDS_DRIVER: {
+        const need = app.adapters.filter((d) => d.driver && d.driver !== 'winusb').map((d) => d.driver);
+        return { icon: 'usb', tone: Tone.CAUTION, title: "Set up the adapter's driver",
+          body: need.includes('blocked')
+            ? "Windows is kept from installing any driver for this adapter (by an earlier Kepyur version's block, or a policy on this PC). Set up driver removes Kepyur's block and installs WinUSB."
+            : need.includes('error')
+              ? 'The adapter has WinUSB, but Windows reports a problem with it (it wanted to swap in another driver). Set up driver installs it again, so Windows keeps it.'
+              : app.driverLast === 'undo'
+                ? 'The adapter is a Wi-Fi adapter again. To watch video with it, set up its driver.'
+                : "Windows is using the adapter as a Wi-Fi card. Kepyur needs Microsoft's WinUSB driver on it instead: Set up driver installs it so that Windows keeps it. Windows asks for permission once.",
+          buttons: [{ label: 'Set up driver', icon: 'usb', primary: true, onclick: () => app.driver(app.driverAction()) },
+            { label: 'More', onclick: onguide }] };
+      }
+      case AppState.DRIVER_BUSY: return { icon: 'usb', tone: Tone.ACCENT, ring: true,
+        title: app.driverBusy === 'undo' ? 'Giving the adapter back to Windows…' : 'Setting up the driver…',
+        body: "Allow Windows' permission prompt (if it is not in front, it is blinking on the taskbar). This takes up to a minute; the adapter restarts once.",
+        buttons: [] };
       case AppState.ERROR: return { icon: 'warning', tone: Tone.CRITICAL, title: app.errorTitle, body: app.errorBody, detail: app.errorDetail,
         buttons: [tryAgain, { label: copied ? 'Copied' : 'Copy details', onclick: copy },
           ...(app.driverHint ? [{ label: 'Setup and troubleshooting', onclick: onguide }] : [])] };
@@ -61,7 +78,7 @@
     {#if card.help}
       <details class="trouble">
         <summary>Troubleshooting</summary>
-        <div class="help"><Troubleshooting {os} {native} /></div>
+        <div class="help"><Troubleshooting {os} {native} {app} /></div>
       </details>
     {/if}
   </div>

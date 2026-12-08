@@ -3,7 +3,8 @@
 //   worker -> page: {t:'ready'}, {t:'fatal', msg}, {t:'ev', json}, {t:'painted', n, ms}, {t:'log', text}
 //   page -> worker: {t:'cmd', text}, {t:'canvas', canvas} (the video's OffscreenCanvas, transferred)
 
-/** A command's answer: ok and the bridge's text. Rejects with Error('timeout: OP') when none comes in timeoutMs. */
+/** A command's answer: ok and the bridge's text. Rejects with Error('timeout: OP') when none comes in timeoutMs (a
+ *  command's own { timeoutMs } for one that waits on the user, e.g. the driver setup's permission prompt). */
 export function createRadio(worker, { timeoutMs = 15000, readyMs = 30000 } = {}) {
   const waiting = new Map(); // op -> FIFO of pending {resolve, timer}: the bridge answers one command at a time, in order
   const handlers = {};
@@ -42,7 +43,7 @@ export function createRadio(worker, { timeoutMs = 15000, readyMs = 30000 } = {})
   };
 
   return {
-    cmd(text) {
+    cmd(text, { timeoutMs: ms = timeoutMs } = {}) {
       const op = text.split(' ')[0];
       fire('log', `> ${text}`);
       return new Promise((resolve, reject) => {
@@ -51,7 +52,7 @@ export function createRadio(worker, { timeoutMs = 15000, readyMs = 30000 } = {})
           const q = waiting.get(op);
           q?.splice(q.indexOf(w), 1);
           reject(new Error(`timeout: ${op}`));
-        }, timeoutMs);
+        }, ms);
         if (!waiting.has(op)) waiting.set(op, []);
         waiting.get(op).push(w);
         worker.postMessage({ t: 'cmd', text });

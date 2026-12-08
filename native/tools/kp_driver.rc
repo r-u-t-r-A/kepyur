@@ -1,0 +1,2 @@
+// embeds kp_driver.manifest (1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST)
+1 24 "kp_driver.manifest"

@@ -75,8 +75,10 @@ Settings and the readout.
 
 - **Windows:** swap the adapter's driver for WinUSB once with [Zadig](https://zadig.akeo.ie/) (Options → List All
   Devices → the adapter, e.g. "802.11ac NIC" with USB ID 2357 0115 → WinUSB → Replace Driver). The page walks
-  you through it under Troubleshooting on its start screen (only the steps for your system are shown). Untested so far: reports welcome (open the page with `?debug`
-  and use Copy report).
+  you through it under Troubleshooting on its start screen (only the steps for your system are shown). Windows
+  tends to put its Wi-Fi driver back after a replug or a restart; the [Windows desktop app](#windows-desktop-app)
+  sets the driver up itself and keeps it. Untested so far: reports welcome (open the page with `?debug` and use
+  Copy report).
 - **Linux:** keep the `rtw88_8822bu` driver off the adapter and give your user access to it (a udev rule).
 - **macOS:** nothing to set up.
 
@@ -95,6 +97,34 @@ from a browser that can't keep up with 12,000+ USB transfers a second.
   only this page may open; `public/native-worker.js` stands in for the WebAssembly worker and `src/lib/nativeusb.js`
   for `navigator.usb`.
 - Without an adapter: `KP_SIM_FILE=rec.cs16 build/desktop/kp_desktop_sim` plays a 40 MS/s recording as one.
+
+## Windows desktop app
+
+The same app for Windows 10/11 (x64): `scripts/build-windows.sh` cross-builds it on Linux with MinGW-w64 into
+`build/windows/kepyur-desktop-windows.zip` (Kepyur.exe, Kepyur-driver.exe, the DLLs, `site\`). Unzip, run
+`Kepyur.exe`; it needs Edge or Chrome for its window.
+
+- **The driver, without Zadig.** With the adapter plugged in, Kepyur says *Set up the adapter's driver*. **Set up
+  driver** runs `Kepyur-driver.exe` with administrator rights (one Windows prompt), which
+  1. writes a driver package for exactly the adapter's USB ID (e.g. `USB\VID_0BDA&PID_B812` for the Cudy WU1400)
+     that installs Microsoft's own WinUSB (`Include=winusb.inf`, `Needs=WINUSB.NT`) with `FeatureScore=0x00`, so
+     Windows ranks it above the Realtek Wi-Fi driver (`netrtwlanu.inf`, built into Windows 11) for that ID,
+  2. signs its catalog with a certificate made on this PC, as Zadig does (machine Root and TrustedPublisher stores;
+     the private key is deleted right after signing), and installs it.
+
+  With the best-ranked driver on, Windows has nothing to swap in after a replug, a restart or Windows Update, and
+  on another USB port it installs WinUSB by itself. Nothing system-wide is changed.
+  The first version instead picked the inbox `winusb.inf` by hand and blocked the ID with a device installation
+  policy (`DenyDeviceIDs`). Windows still tried to swap the driver on every replug, the policy refused, and the adapter
+  was left on "reinstall the driver" (Code 18); the policy also blocked Zadig. Set up driver and Undo remove that
+  block.
+- **Undo.** Troubleshooting → **Undo: use as Wi-Fi again** removes the package, the certificate and WinUSB from
+  every port, and Windows gives the adapter its Wi-Fi driver back.
+- By hand (administrator terminal): `Kepyur-driver.exe status|install|undo`, and `package` (only makes and signs
+  the package in `%ProgramData%\Kepyur\driver`); log in `%LOCALAPPDATA%\Kepyur\driver.log`, with the part of
+  `setupapi.dev.log` about a failed install.
+- Tested on Windows 11 with a Cudy WU1400 (2026-12-08): set up, replugs and live video work. Reboot, Windows
+  Update and Undo are not checked yet.
 
 ## Known issues
 

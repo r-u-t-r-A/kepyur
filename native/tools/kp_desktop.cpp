@@ -6,7 +6,9 @@
 //   kp_desktop [--port 47800] [--site DIR] [--browser PATH] [--no-browser] [--console] [--debug] [-v]
 //   (--debug: the page's ?debug overlay: stream tests, the live numbers, the log and Copy report)
 //
-// Linux and Windows (MinGW-w64; the adapter on the WinUSB driver, see the README). Windows: Edge or Chrome for the
+// Linux and Windows (MinGW-w64; the adapter on the WinUSB driver, set up by Kepyur-driver.exe: tools/kp_driver.cpp,
+// the "driver status|install|repair|undo" command; each adapter in the "usb" event then also has its "driver",
+// windrv_logic.h's state). Windows: Edge or Chrome for the
 // window, the page from site\ beside the .exe, and the console hidden once the window is up when started by a
 // double click (--console keeps it).
 //
@@ -59,6 +61,12 @@
 #include "session.h"
 #include "spectrum.h"
 #include "usbmode.h"
+#include "windrv_logic.h"
+#ifdef _WIN32
+#include <shellapi.h>
+
+#include "windrv.h"
+#endif
 
 namespace {
 namespace fs = std::filesystem;
@@ -283,10 +291,8 @@ std::string port_path(libusb_device *d) {
   return s;
 }
 
-// kepyur's adapters (web/app/src/lib/app.svelte.js ADAPTERS; 0bda:b812 is also the Cudy WU1400's)
-bool ours(uint16_t vid, uint16_t pid) {
-  return (vid == 0x2357 && (pid == 0x0115 || pid == 0x012d || pid == 0x0138)) || (vid == 0x0bda && pid == 0xb812);
-}
+// kepyur's adapters (tools/windrv_logic.h, as web/app/src/lib/app.svelte.js ADAPTERS)
+bool ours(uint16_t vid, uint16_t pid) { return kp::windrv::ours(vid, pid); }
 
 std::string usb3() {
   libusb_context *ctx = nullptr;
@@ -318,6 +324,81 @@ std::string channels_json() {
   for (const auto &c : kp::fpv_channels())
     o += std::string(o.size() > 1 ? "," : "") + "{\"name\":\"" + c.name + "\",\"mhz\":" + std::to_string(static_cast<int>(c.mhz)) + "}";
   return o + "]";
+}
+
+// ---- the adapter's driver (Windows: WinUSB, set up by Kepyur-driver.exe, tools/kp_driver.cpp) ----
+// "driver status|install|repair|undo", answered with Kepyur-driver's JSON result ({"ok","msg","adapters","lock",...})
+#ifdef _WIN32
+std::string driver_json(bool ok, const std::string &msg) {
+  const auto lock = kp::windrv::read_lock();
+  return "{\"ok\":" + std::string(ok ? "true" : "false") + ",\"msg\":" + jstr(msg) + "," +
+         kp::windrv::json_body(kp::windrv::adapters(lock), lock) + "}";
+}
+
+// Kepyur-driver.exe from beside this .exe, with administrator rights (Windows asks the user), waited for
+std::string run_driver_helper(const std::string &op, bool &ok) {
+  ok = false;
+  wchar_t b[32768];
+  const DWORD n = GetModuleFileNameW(nullptr, b, 32768);
+  const fs::path helper = fs::path(std::wstring(b, n)).parent_path() / "Kepyur-driver.exe";
+  std::error_code ec;
+  if (!fs::exists(helper, ec)) return driver_json(false, "Kepyur-driver.exe is missing: keep the Kepyur folder together.");
+  wchar_t tmp[MAX_PATH + 1];
+  const DWORD tn = GetTempPathW(MAX_PATH + 1, tmp);
+  const fs::path out = fs::path(std::wstring(tmp, tn)) / ("kepyur-driver-" + std::to_string(GetCurrentProcessId()) + ".json");
+  fs::remove(out, ec);
+  wchar_t la[MAX_PATH];
+  const DWORD ln = GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH);
+  const fs::path logdir = (ln && ln < MAX_PATH ? fs::path(std::wstring(la, ln)) : fs::path(std::wstring(tmp, tn))) / "Kepyur";
+  fs::create_directories(logdir, ec);
+  const std::wstring params = kp::windrv::widen(op) + L" --out \"" + out.wstring() + L"\" --log \"" +
+                              (logdir / "driver.log").wstring() + L"\"";
+  SHELLEXECUTEINFOW sei{};
+  sei.cbSize = sizeof sei;
+  sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+  sei.hwnd = GetForegroundWindow();  // the prompt in front of Kepyur's window, not behind it
+  sei.lpVerb = L"runas";
+  const std::wstring file = helper.wstring();
+  sei.lpFile = file.c_str();
+  sei.lpParameters = params.c_str();
+  sei.nShow = SW_HIDE;
+  KP_LOGI("driver: starting Kepyur-driver %s", op.c_str());
+  if (!ShellExecuteExW(&sei) || !sei.hProcess) {
+    const DWORD e = GetLastError();
+    if (e == ERROR_CANCELLED) return driver_json(false, "Windows' permission prompt was declined: nothing was changed.");
+    return driver_json(false, "Kepyur-driver.exe did not start (error " + std::to_string(e) + ").");
+  }
+  if (WaitForSingleObject(sei.hProcess, 300000) == WAIT_TIMEOUT) {
+    CloseHandle(sei.hProcess);
+    return driver_json(false, "Kepyur-driver.exe is taking longer than 5 minutes; see its log in " + logdir.string() + ".");
+  }
+  DWORD code = 1;
+  GetExitCodeProcess(sei.hProcess, &code);
+  CloseHandle(sei.hProcess);
+  std::ifstream f(out, std::ios::binary);
+  std::ostringstream body;
+  body << f.rdbuf();
+  f.close();
+  fs::remove(out, ec);
+  if (body.str().empty())
+    return driver_json(false, "Kepyur-driver.exe ended without a result (exit code " + std::to_string(code) + ").");
+  ok = code == 0;
+  return body.str();
+}
+#endif
+
+void driver_cmd(const std::string &sub) {
+#ifdef _WIN32
+  if (sub == "status") return reply("driver", true, driver_json(true, "status"));
+  if (sub != "install" && sub != "repair" && sub != "undo") return reply("driver", false, driver_json(false, "bad arguments"));
+  g_radio->close();  // the adapter restarts under its new driver: nothing may hold it
+  bool ok = false;
+  const std::string r = run_driver_helper(sub, ok);
+  reply("driver", ok, r);
+#else
+  (void)sub;
+  reply("driver", false, "{\"ok\":false,\"msg\":\"Only Windows needs a driver set up.\"}");
+#endif
 }
 
 kp::Kind kind_of(int k) { return k == 1 ? kp::Kind::Hdz : kp::Kind::Analog; }
@@ -375,6 +456,10 @@ void run(const std::string &line) {
       if (!args(r)) return;
       g_radio->set_watch_rate(r);
       reply(op, true, std::to_string(r));
+    } else if (op == "driver") {
+      std::string sub;
+      if (!args(sub)) return;
+      driver_cmd(sub);
     } else if (op == "test") {
       int r = 2;
       double secs = 20;
@@ -439,15 +524,44 @@ void usb_loop() {
     const ssize_t n = libusb_get_device_list(ctx, &list);
     std::string j = "{\"ev\":\"usb\",\"devices\":[";
     bool first = true;
+#ifdef _WIN32
+    // each adapter's driver as Windows has it (libusb lists it whatever the driver, but opens it only on WinUSB);
+    // matched by port, else by USB ID
+    const auto win = kp::windrv::adapters(kp::windrv::read_lock());
+    std::vector<bool> used(win.size());
+    auto driver_of = [&](uint16_t vid, uint16_t pid, const std::string &port) -> std::string {
+      for (int pass = 0; pass < 2; pass++)
+        for (size_t k = 0; k < win.size(); k++)
+          if (!used[k] && win[k].vid == vid && win[k].pid == pid && (pass == 1 || (!port.empty() && win[k].port == port))) {
+            used[k] = true;
+            return std::string(",\"driver\":\"") + kp::windrv::state_name(win[k].state) + "\",\"package\":" +
+                   (win[k].package ? "true" : "false") + ",\"instance\":" + jstr(win[k].instance);
+          }
+      return "";
+    };
+#else
+    auto driver_of = [](uint16_t, uint16_t, const std::string &) { return std::string(); };
+#endif
     for (ssize_t i = 0; i < n; i++) {
       libusb_device_descriptor dd{};
       if (libusb_get_device_descriptor(list[i], &dd) != 0 || !ours(dd.idVendor, dd.idProduct)) continue;
       j += std::string(first ? "" : ",") + "{\"vendorId\":" + std::to_string(dd.idVendor) + ",\"productId\":" +
            std::to_string(dd.idProduct) + ",\"id\":\"" + std::to_string(libusb_get_bus_number(list[i])) + "-" +
-           std::to_string(libusb_get_device_address(list[i])) + "\"}";
+           std::to_string(libusb_get_device_address(list[i])) + "\"" + driver_of(dd.idVendor, dd.idProduct, port_path(list[i])) + "}";
       first = false;
     }
     if (list) libusb_free_device_list(list, 1);
+#ifdef _WIN32
+    // an adapter libusb does not list (no driver at all, or one with a problem) is still one to set up
+    for (size_t k = 0; k < win.size(); k++) {
+      if (used[k]) continue;
+      j += std::string(first ? "" : ",") + "{\"vendorId\":" + std::to_string(win[k].vid) + ",\"productId\":" +
+           std::to_string(win[k].pid) + ",\"id\":" + jstr("w:" + win[k].instance) + ",\"driver\":\"" +
+           kp::windrv::state_name(win[k].state) + "\",\"package\":" + (win[k].package ? "true" : "false") +
+           ",\"instance\":" + jstr(win[k].instance) + "}";
+      first = false;
+    }
+#endif
     // kp_desktop_sim: the simulated receiver (tools/sim_receiver.cpp) is an adapter that is always plugged in
     if (std::getenv("KP_SIM_FILE")) j += std::string(first ? "" : ",") + "{\"vendorId\":9047,\"productId\":312,\"id\":\"sim\"}";
     j += "]}";

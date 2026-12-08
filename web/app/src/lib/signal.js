@@ -114,7 +114,9 @@ export class SignalTracker {
 }
 
 export const AppState = { NO_ADAPTER: 'no-adapter', PERMISSION: 'permission', SWITCHING: 'switching', OPENING: 'opening',
-  RUNNING: 'running', USB2: 'usb2', ERROR: 'error' };
+  RUNNING: 'running', USB2: 'usb2', ERROR: 'error',
+  NEEDS_DRIVER: 'needs-driver', // Windows (desktop app): the adapter is not on WinUSB yet (lib/driver.js)
+  DRIVER_BUSY: 'driver-busy' }; // Kepyur-driver.exe at work (Windows' permission prompt, the install)
 export const Sheet = { STATUS_CARD: 'card', PANEL: 'panel', NONE: 'none' }; // PANEL: the channel panel held open as the start screen
 
 // Unplugged mid-flight keeps the video view (last frame, red edges, pill) instead of the start-up card.

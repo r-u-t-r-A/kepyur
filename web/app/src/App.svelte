@@ -118,7 +118,7 @@
 {/if}
 {#if settings && running}<SettingsScreen {app} debug={DEBUG} onback={() => (settings = false)} />{/if}
 {#if showCard}<StatusCard {app} {mode} os={OS} native={NATIVE} onguide={() => (guide = true)} />{/if}
-{#if guide}<DriverGuide os={OS} native={NATIVE} onback={() => (guide = false)} />{/if}
+{#if guide}<DriverGuide os={OS} native={NATIVE} {app} onback={() => (guide = false)} />{/if}
 {#if DEBUG}<Debug {app} />{/if}
 
 <style>

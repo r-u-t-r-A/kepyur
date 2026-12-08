@@ -218,3 +218,87 @@ test('unplug_during_open_then_success_does_not_run', async () => {
   expect(s.app.state).toBe(AppState.NO_ADAPTER);
   expect(s.worker.sent).not.toContain('channels');
 });
+
+// ---- Windows desktop app: the adapter's driver (lib/driver.js, Kepyur-driver.exe) ----
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const driverReply = (ok, msg) => ({ ok, text: JSON.stringify({ ok, msg, log: 'C:\\Users\\x\\AppData\\Local\\Kepyur\\driver.log', adapters: [], lock: { on: ok, ours: [], lost: false } }) });
+
+test('cmd_own_timeout', async () => {
+  vi.useFakeTimers();
+  const radio = createRadio(fakeWorker({ silent: ['driver'] }), { timeoutMs: 15000 });
+  const caught = radio.cmd('driver install', { timeoutMs: 60000 }).catch((e) => e.message);
+  let done = false;
+  caught.then(() => (done = true));
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(done).toBe(false);
+  await vi.advanceTimersByTimeAsync(45000);
+  expect(await caught).toBe('timeout: driver');
+});
+
+test('wifi_driver_needs_setup_not_open', async () => {
+  const s = setup();
+  s.usb.setDriver('wifi');
+  await s.app.connect(true);
+  expect(s.app.state).toBe(AppState.NEEDS_DRIVER);
+  expect(s.worker.sent).not.toContain('open');
+  expect(s.app.driverAction()).toBe('install');
+});
+
+test('driver_install_then_connects', async () => {
+  const s = setup({ replies: { driver: () => { s.usb.setDriver('winusb'); return driverReply(true, 'WinUSB is set up'); } } });
+  s.usb.setDriver('wifi');
+  await s.app.connect(true);
+  expect(s.app.state).toBe(AppState.NEEDS_DRIVER);
+  const r = await s.app.driver('install');
+  expect(r.ok).toBe(true);
+  expect(s.worker.sent).toContain('driver install');
+  expect(s.worker.sent.indexOf('close')).toBeLessThan(s.worker.sent.indexOf('driver install'));
+  await flush();
+  await vi.waitFor(() => expect(s.app.state).toBe(AppState.RUNNING));
+  expect(s.app.driverResult.msg).toBe('WinUSB is set up');
+});
+
+test('driver_install_fails_shows_error', async () => {
+  const s = setup({ replies: { driver: driverReply(false, "Windows' permission prompt was declined: nothing was changed.") } });
+  s.usb.setDriver('wifi');
+  await s.app.connect(true);
+  await s.app.driver('install');
+  expect(s.app.state).toBe(AppState.ERROR);
+  expect(s.app.errorBody).toMatch(/declined/);
+  expect(s.app.driverHint).toBe(true);
+});
+
+test('blocked_port_repairs', async () => {
+  const s = setup();
+  s.usb.setDriver('blocked');
+  await s.app.connect(true);
+  expect(s.app.state).toBe(AppState.NEEDS_DRIVER);
+  expect(s.app.driverAction()).toBe('repair');
+});
+
+test('driver_set_up_elsewhere_connects', async () => {
+  const s = setup();
+  s.usb.setDriver('wifi');
+  await s.app.connect(true);
+  expect(s.app.state).toBe(AppState.NEEDS_DRIVER);
+  s.usb.setDriver('winusb'); // e.g. Kepyur-driver run by hand: the adapter list says so
+  await vi.waitFor(() => expect(s.app.state).toBe(AppState.RUNNING));
+});
+
+test('driver_undo_back_to_no_adapter', async () => {
+  const s = setup({ replies: { driver: () => { s.usb.setDriver('wifi'); return driverReply(true, 'back on Wi-Fi'); } } });
+  await s.app.connect(true);
+  expect(s.app.state).toBe(AppState.RUNNING);
+  await s.app.driver('undo');
+  expect(s.app.state).toBe(AppState.NO_ADAPTER);
+  expect(s.app.driverLast).toBe('undo');
+});
+
+test('broken_driver_shows_setup_without_connect', async () => {
+  // Windows refused to swap the driver and left WinUSB with a problem (Code 18): the page says so by itself
+  const s = setup();
+  expect(s.app.state).toBe(AppState.NO_ADAPTER);
+  s.usb.setDriver('error');
+  await vi.waitFor(() => expect(s.app.state).toBe(AppState.NEEDS_DRIVER));
+  expect(s.worker.sent).not.toContain('open');
+});

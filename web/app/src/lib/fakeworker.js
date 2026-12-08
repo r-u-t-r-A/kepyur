@@ -37,7 +37,7 @@ const T4U = { vendorId: 0x2357, productId: 0x0115 };
 
 /** navigator.usb with `n` paired adapters; replug() / unplug() fire its events. */
 export function fakeUsb(n = 1) {
-  const listeners = { connect: [], disconnect: [] };
+  const listeners = { connect: [], disconnect: [], change: [] };
   let devices = Array.from({ length: n }, () => ({ ...T4U }));
   return {
     async getDevices() { return devices; },
@@ -47,6 +47,11 @@ export function fakeUsb(n = 1) {
     replug(listed = true) {
       devices = listed ? [{ ...T4U }] : [];
       listeners.connect.forEach((f) => f({ device: { ...T4U } }));
+    },
+    /** the desktop app on Windows: each adapter's driver changes (a "change" event, as lib/nativeusb.js's) */
+    setDriver(driver) {
+      devices = devices.map((d) => ({ ...d, driver }));
+      listeners.change.forEach((f) => f({ devices }));
     },
     unplug() {
       const d = devices[0] ?? { ...T4U };

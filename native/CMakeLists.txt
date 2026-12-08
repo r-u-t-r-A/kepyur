@@ -107,6 +107,22 @@ if(NOT ANDROID)
   target_link_options(kp_pending_picture_test PRIVATE -fsanitize=address,undefined)
   add_test(NAME pending_picture COMMAND kp_pending_picture_test)
   set_tests_properties(pending_picture PROPERTIES LABELS kp)
+  # the Windows driver setup's pure parts (tools/windrv_logic.h), checked on any system
+  add_executable(kp_windrv_logic_test tests/windrv_logic_test.cpp)
+  target_include_directories(kp_windrv_logic_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_compile_options(kp_windrv_logic_test PRIVATE -O1 -g -Wall -Wextra -UNDEBUG)
+  add_test(NAME windrv_logic COMMAND kp_windrv_logic_test)
+  set_tests_properties(windrv_logic PROPERTIES LABELS kp)
+  # Windows: Kepyur-driver.exe, the adapter's driver setup (WinUSB + the device installation lock), run elevated by
+  # Kepyur.exe (kp_desktop); its manifest asks for administrator rights
+  if(WIN32)
+    enable_language(RC)
+    add_executable(kp_driver tools/kp_driver.cpp tools/windrv.cpp tools/kp_driver.rc)
+    set_target_properties(kp_driver PROPERTIES OUTPUT_NAME Kepyur-driver)
+    target_link_libraries(kp_driver PRIVATE setupapi cfgmgr32 advapi32 ole32 shell32 uuid crypt32 wintrust)
+    target_link_options(kp_driver PRIVATE -municode)
+    target_compile_options(kp_driver PRIVATE -O2 -Wall -Wextra)
+  endif()
   add_executable(hdz_queue tools/hdz_queue.cpp)  # the radio's front-end queue replayed on a recording (dsp/hdz/README.md)
   target_link_libraries(hdz_queue PRIVATE hdz_dsp)
   target_compile_options(hdz_queue PRIVATE -O2 -Wall -Wextra)
@@ -160,9 +176,11 @@ if(NOT ANDROID)
     target_include_directories(kp_desktop_sim PRIVATE radio)
     target_link_libraries(kp_desktop_sim PRIVATE kepyur_dsp hdz_dsp wsdrcore Threads::Threads)
     target_compile_options(kp_desktop_sim PRIVATE -O2 -Wall)
-    if(WIN32)  # Winsock
-      target_link_libraries(kp_desktop PRIVATE ws2_32)
-      target_link_libraries(kp_desktop_sim PRIVATE ws2_32)
+    if(WIN32)  # Winsock; the adapters' driver state (tools/windrv.cpp) and starting Kepyur-driver.exe
+      foreach(t kp_desktop kp_desktop_sim)
+        target_sources(${t} PRIVATE tools/windrv.cpp tools/kp_desktop.rc)
+        target_link_libraries(${t} PRIVATE ws2_32 setupapi cfgmgr32 shell32)
+      endforeach()
     endif()
     # kp_live with a simulated receiver that plays a recording back as a tunable adapter (KP_SIM_FILE):
     # the scan -> pick -> watch flow end to end without hardware. sim_receiver.o supplies every

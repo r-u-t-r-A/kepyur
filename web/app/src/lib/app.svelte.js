@@ -4,6 +4,7 @@ import { parseChannels } from './channels.js';
 import { scanSystems } from './panel.js';
 import { SignalTracker, AppState, Sheet, sheetFor } from './signal.js';
 import { HDZERO, ANALOG, DIV_BEST, DIV_COMBINE } from './kinds.js';
+import { needingDriver, driverAction, parseDriver } from './driver.js';
 
 // T4U v3, T3U, T3U Plus; Realtek's own 8812BU id (Cudy WU1400 and generic adapters)
 export const ADAPTERS = [0x0115, 0x012d, 0x0138].map((productId) => ({ vendorId: 0x2357, productId }))
@@ -11,6 +12,7 @@ export const ADAPTERS = [0x0115, 0x012d, 0x0138].map((productId) => ({ vendorId:
 export const ours = (d) => ADAPTERS.some((a) => a.vendorId === d.vendorId && a.productId === d.productId);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const LOG_LINES = 300;
+const DRIVER_MS = 330000; // Kepyur-driver: the user's permission prompt, then the install (kp_desktop gives up at 5 min)
 
 export function createApp({ radio, usb, prefs, now = () => performance.now() }) {
   const tracker = new SignalTracker();
@@ -36,6 +38,10 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
     channels: [],
     testLine: null, statsOn: false, logTick: 0,
     needsPick: false, // replugged, but the browser no longer lists it: Connect (a click) picks it again
+    adapters: [], // the desktop app's adapter list, with each one's driver on Windows (lib/driver.js)
+    driverBusy: null, // 'install' | 'repair' | 'undo' while Kepyur-driver runs
+    driverResult: null, // its last result (parseDriver)
+    driverLast: null, // the action that gave it
     settings: { comb: prefs.comb, diversity: prefs.diversity, readout: prefs.readout, readoutPos: prefs.readoutPos },
     recent: prefs.recent, last: prefs.last,
     letterbox: 0, placement: null, // set by the video stage
@@ -44,6 +50,7 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
     attachCanvas: (c) => { const off = c.transferControlToOffscreen(); radio.post({ t: 'canvas', canvas: off }, [off]); },
 
     connect, retry, pick, scanFor, command: (t) => cmd(t), stopScan, setPref, startUsbTest, details, logLines: () => log,
+    driver, driverAction: () => driverAction(app.adapters),
     get unplugged() { return app.flying && app.state === AppState.NO_ADAPTER; },
   });
 
@@ -98,7 +105,7 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
   }, 500);
 
   async function connect(fromClick) {
-    if ([AppState.OPENING, AppState.RUNNING, AppState.SWITCHING].includes(app.state)) return;
+    if ([AppState.OPENING, AppState.RUNNING, AppState.SWITCHING, AppState.DRIVER_BUSY].includes(app.state)) return;
     const gen = ++connectGen;
     const stale = () => gen !== connectGen; // unplugged, or another connect took over: stop quietly
     try {
@@ -111,6 +118,14 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
           if (e.name === 'NotFoundError') return setState(AppState.NO_ADAPTER); // the chooser was closed
           throw e;
         }
+      }
+      if (stale()) return;
+      // Windows (desktop app): an adapter not on WinUSB cannot be opened; Set up driver first
+      const need = needingDriver(await paired());
+      if (stale()) return;
+      if (need.length) {
+        addLog(`adapter needs its driver set up: ${need.map((d) => d.driver).join(', ')}`);
+        return setState(AppState.NEEDS_DRIVER);
       }
       if (stale()) return;
       setState(AppState.OPENING);
@@ -171,7 +186,7 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
 
   // the adapter went away: the radio closed; mid-flight the video view stays (last frame, red edges, the pill)
   function unplugged() {
-    if (switching || ![AppState.RUNNING, AppState.OPENING, AppState.USB2].includes(app.state)) return;
+    if (switching || ![AppState.RUNNING, AppState.OPENING, AppState.USB2, AppState.NEEDS_DRIVER].includes(app.state)) return;
     addLog(`adapter unplugged${app.flying ? ' while watching' : ''}`);
     connectGen++; // a connect still in flight stops where it is
     cmd('close').catch(() => {});
@@ -188,6 +203,15 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
   }
 
   usb?.addEventListener('disconnect', (e) => ours(e.device) && unplugged());
+  // the desktop app's list changed (a driver too): set up elsewhere (or by Repair) -> connect; gone -> plug in
+  usb?.addEventListener('change', ({ devices }) => {
+    app.adapters = (devices ?? []).filter(ours);
+    // one plugged in (or broken: Windows swapped or refused a driver) that needs its driver: say so, as Connect would
+    if (app.state === AppState.NO_ADAPTER && !switching && needingDriver(app.adapters).length) return setState(AppState.NEEDS_DRIVER);
+    if (app.state !== AppState.NEEDS_DRIVER) return;
+    if (!app.adapters.length) setState(AppState.NO_ADAPTER);
+    else if (!needingDriver(app.adapters).length) { setState(AppState.NO_ADAPTER); connect(false); }
+  });
   usb?.addEventListener('connect', (e) => ours(e.device) && !switching && replugged());
 
   function render(st) {
@@ -292,6 +316,36 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
     testRunning = true;
     addLog(`usbtest: rate_sel ${t[0]} for ${t[1]} s`);
     cmd(`test ${t[0]} ${t[1]}`);
+  }
+
+  /** Runs Kepyur-driver (Windows, desktop app): 'install' | 'repair' | 'undo'. The radio closes first; after a
+   *  set-up the adapter is opened, after an undo it is Windows' Wi-Fi adapter again. Resolves with the result. */
+  async function driver(action) {
+    if (app.driverBusy) return null;
+    app.driverBusy = action;
+    connectGen++; // a connect in flight stops: the adapter is about to restart under another driver
+    setState(AppState.DRIVER_BUSY);
+    let res;
+    try {
+      await cmd('close').catch(() => {});
+      const r = await radio.cmd(`driver ${action}`, { timeoutMs: DRIVER_MS });
+      res = parseDriver(r.text);
+    } catch (e) {
+      res = parseDriver(e?.message ?? String(e));
+    }
+    app.driverBusy = null;
+    app.driverResult = res;
+    app.driverLast = action;
+    addLog(`driver ${action}: ${res.ok ? 'done' : 'failed'}: ${res.msg}${res.log ? ` (log: ${res.log})` : ''}`);
+    if (res.setupapi) addLog(`setupapi.dev.log:\n${res.setupapi}`);
+    if (!res.ok) {
+      fail(action === 'undo' ? 'The adapter was not given back to Windows' : 'The driver was not set up', res.msg,
+        res.log ? `Its log: ${res.log}` : '', true);
+      return res;
+    }
+    setState(AppState.NO_ADAPTER);
+    if (action !== 'undo') connect(false);
+    return res;
   }
 
   /** "Copy details": the error, the build, the browser and the log. */

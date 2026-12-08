@@ -2,11 +2,11 @@
   // The adapter's setup and troubleshooting as a full sheet (from an error card): this system's only (Troubleshooting)
   import Sheet from './widgets/Sheet.svelte';
   import Troubleshooting from './Troubleshooting.svelte';
-  let { onback, os = 'other', native = false } = $props();
+  let { onback, os = 'other', native = false, app = null } = $props();
 </script>
 
 <Sheet title="Set up the adapter" {onback}>
-  <div class="guide"><Troubleshooting {os} {native} /></div>
+  <div class="guide"><Troubleshooting {os} {native} {app} /></div>
 </Sheet>
 
 <style>

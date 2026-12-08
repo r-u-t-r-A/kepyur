@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Windows desktop app sets up the adapter's driver itself.** No more Zadig: **Set up driver** (one Windows
+  permission prompt) gives the adapter Microsoft's own WinUSB driver through a driver package for the adapter's
+  USB ID only, ranked above Windows' Wi-Fi driver, so Windows keeps WinUSB after a replug, a restart or Windows
+  Update and on every USB port. **Undo** uses it as Wi-Fi again (`Kepyur-driver.exe`, README → Windows desktop
+  app). Replaces the first try, a driver install block that left the adapter on "reinstall the driver" after a
+  replug and blocked Zadig too; Set up driver and Undo remove it. Works on Windows 11 with a Cudy WU1400.
+
 - **Analog keeps its picture on a weak signal.** Where the picture used to tear, drop fields and go to
   "no signal", it now stays in place and gets snowy instead: the line and field timing are held through
   noise and short dropouts (up to 5 s, then it searches again), and a narrower channel filter comes in by

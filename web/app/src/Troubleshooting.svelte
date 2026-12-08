@@ -1,8 +1,10 @@
 <script>
   // Setting the adapter up and what to do when it will not connect: only the help for this computer's system
   // (lib/platform.js), worded for the desktop app (native: kp_desktop) or the web version. In the start card's
-  // Troubleshooting section and in the setup sheet (DriverGuide).
-  let { os, native = false } = $props();
+  // Troubleshooting section and in the setup sheet (DriverGuide). The desktop app on Windows sets the driver up
+  // itself (DriverSetup: app is the app's state); the web version still uses Zadig.
+  import DriverSetup from './DriverSetup.svelte';
+  let { os, native = false, app = null } = $props();
 
   const LINUX_SETUP = [
     "sudo tee /etc/udev/rules.d/70-kepyur.rules >/dev/null <<'EOF'",
@@ -24,7 +26,11 @@
 </script>
 
 <div class="ts">
-  {#if os === 'windows'}
+  {#if os === 'windows' && native && app}
+    <DriverSetup {app} />
+    <h3>"Could not open the adapter"</h3>
+    <p>Another program has it: close other Kepyur windows and Kepyur browser tabs, then replug.</p>
+  {:else if os === 'windows'}
     <h3>Set up the driver (once)</h3>
     <p>{native ? 'Kepyur' : 'A browser'} can only use the adapter with Microsoft's generic <b>WinUSB</b> driver.
     Windows gives it its Wi-Fi driver, so swap it once with <b>Zadig</b>:</p>
@@ -41,7 +47,9 @@
     <p>Windows put its Wi-Fi driver back (the adapter is under <b>Network adapters</b> in Device Manager again):</p>
     <ul>
       <li>Stop Windows fetching drivers: <b>Win + R</b> → <code>sysdm.cpl</code> → Hardware → <b>Device Installation
-      Settings</b> → No.</li>
+      Settings</b> → No (this is for every device on the computer). The Kepyur desktop app does better: its <b>Set up
+      driver</b> installs a WinUSB driver for the adapter's USB ID only, which Windows ranks above its Wi-Fi
+      driver.</li>
       <li>Run Zadig again. Use the <b>same USB port</b> every time: Windows may treat another port as a new device
       with the Wi-Fi driver.</li>
     </ul>
