@@ -836,6 +836,12 @@ fs::path exe_path() {
 }  // namespace
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+  // WinUSB's RAW_IO on the adapter's stream endpoint (libusb built with it: cmake/libusb_windows.cmake); a
+  // KEPYUR_RAW_IO already set wins ("0": off, to compare)
+  if (!std::getenv("KEPYUR_RAW_IO")) _putenv("KEPYUR_RAW_IO=84");
+  std::fprintf(stderr, "kp_desktop: WinUSB RAW_IO on endpoints: %s\n", *std::getenv("KEPYUR_RAW_IO") ? std::getenv("KEPYUR_RAW_IO") : "none");
+#endif
   std::string browser;
   bool no_browser = false, verbose = false, console = false, debug = false;
   // the page: site/ beside the program (the Windows package), else build/web/site (build/desktop/kp_desktop)

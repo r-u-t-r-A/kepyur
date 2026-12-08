@@ -10,8 +10,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TRIPLE=${MINGW_TRIPLE:-x86_64-w64-mingw32}
 SYSROOT=${MINGW_SYSROOT:-/usr/$TRIPLE/sys-root/mingw}
 B=$ROOT/build/windows
-command -v "$TRIPLE-g++" >/dev/null || { echo "no $TRIPLE-g++: sudo dnf install mingw64-gcc-c++ mingw64-libusb1 mingw64-winpthreads-static" >&2; exit 1; }
-[[ -f $SYSROOT/lib/pkgconfig/libusb-1.0.pc ]] || { echo "no libusb for Windows in $SYSROOT: sudo dnf install mingw64-libusb1" >&2; exit 1; }
+command -v "$TRIPLE-g++" >/dev/null || { echo "no $TRIPLE-g++: sudo dnf install mingw64-gcc-c++ mingw64-winpthreads-static" >&2; exit 1; }
+# libusb is built from the submodule, with WinUSB's RAW_IO (native/cmake/libusb_windows.cmake)
+[[ -f $ROOT/third_party/libusb/libusb/core.c ]] || { echo "no third_party/libusb: git submodule update --init third_party/libusb" >&2; exit 1; }
 
 npm ci --prefix "$ROOT/web/app" --no-audit --no-fund
 npm run build --prefix "$ROOT/web/app"
@@ -54,6 +55,8 @@ left alone. Like Zadig, the package is signed with a certificate made on this PC
 - Log: %LOCALAPPDATA%\Kepyur\driver.log. By hand, from an administrator terminal:
   Kepyur-driver.exe status | install | undo | package
 Start Kepyur from a terminal (or with --console) to see its log; Kepyur.exe --help lists the options.
+The stream's USB reads use WinUSB's RAW_IO mode (more throughput); to compare without it, start Kepyur from
+PowerShell with  $env:KEPYUR_RAW_IO='0'; .\Kepyur.exe --console
 TXT
 (cd "$B" && zip -qr kepyur-desktop-windows.zip kepyur-desktop)
 ls -la "$OUT"

@@ -9,6 +9,27 @@
   app). Replaces the first try, a driver install block that left the adapter on "reinstall the driver" after a
   replug and blocked Zadig too; Set up driver and Undo remove it. Works on Windows 11 with a Cudy WU1400.
 
+- **Windows: the adapter starts in seconds, not minutes.** The adapter's bring-up sleeps 1 µs after each of
+  ~22,000 register writes, and on Windows every one became a ~15.6 ms wait (MinGW's `sleep_for` rounds up to a
+  Windows timer tick), about 6 minutes in all. The page gave up and retried endlessly, and the adapter kept
+  restarting. Kepyur.exe now sleeps to the microsecond (`native/tools/win_sleep.cpp`); the page also waits up to a
+  minute for the bring-up instead of 15 s, and the log says how long it took.
+
+- **Windows: the stream gets the whole USB 3 bandwidth.** libusb never sets WinUSB's RAW_IO policy, so WinUSB
+  handed the stream's queued 16 kB reads to the USB controller one at a time, leaving gaps at 160 MB/s. The
+  Windows build now has its own libusb (from `third_party/libusb`, linked into Kepyur.exe; no `libusb-1.0.dll`)
+  that turns RAW_IO on for the stream's endpoint (`native/cmake/libusb_windows.cmake`). `KEPYUR_RAW_IO=0` turns it
+  off, to compare. Not yet measured on Windows.
+
+- **A USB port that drops the adapter's transfers says so.** When a register read or write fails during
+  start-up, Kepyur suggests another USB 3 port straight on the computer instead of "replug". Seen on Windows,
+  where one USB 3 port failed this way and another worked.
+
+- **The USB 3 switch waits for the adapter again.** The page looked for "Requested" but the receiver replies
+  "requested", so it went straight on while the adapter was dropping off the bus to come back at USB 3. It now
+  waits (and, in the Windows desktop app, waits for Windows to put the driver on the adapter's USB 3 side), and
+  never asks for the switch twice within 30 s.
+
 - **Analog keeps its picture on a weak signal.** Where the picture used to tear, drop fields and go to
   "no signal", it now stays in place and gets snowy instead: the line and field timing are held through
   noise and short dropouts (up to 5 s, then it searches again), and a narrower channel filter comes in by

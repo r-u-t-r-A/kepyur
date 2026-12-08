@@ -103,10 +103,11 @@ void Radio::open(int fd) {
   s.depth = 768;
 #endif
   KP_LOGI("radio: opening adapter (%s)", fd >= 0 ? "Android fd" : "bus scan");
+  const auto t_open = now_ms();
   rx->open(wsdr::kPid8812bu, s, -1, {}, fd);
   const auto caps = rx->caps();
-  KP_LOGI("radio: %s, USB %s, fastest continuous rate %.1f MS/s", caps.chip.c_str(), caps.superspeed ? "3" : "2",
-          wsdr::Receiver::rate_of(caps.min_rate_sel) / 1e6);
+  KP_LOGI("radio: %s, USB %s, fastest continuous rate %.1f MS/s, up in %lld ms", caps.chip.c_str(),
+          caps.superspeed ? "3" : "2", wsdr::Receiver::rate_of(caps.min_rate_sel) / 1e6, (long long)(now_ms() - t_open));
   if (!caps.superspeed) {
     // 40 MS/s does not stream on USB 2; open at a rate it can, so the stream still comes up for diagnostics
     s.rate_sel = caps.min_rate_sel;

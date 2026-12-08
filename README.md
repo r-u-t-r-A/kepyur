@@ -123,6 +123,10 @@ The same app for Windows 10/11 (x64): `scripts/build-windows.sh` cross-builds it
 - By hand (administrator terminal): `Kepyur-driver.exe status|install|undo`, and `package` (only makes and signs
   the package in `%ProgramData%\Kepyur\driver`); log in `%LOCALAPPDATA%\Kepyur\driver.log`, with the part of
   `setupapi.dev.log` about a failed install.
+- **Throughput.** The Windows build links its own libusb (`third_party/libusb`, `native/cmake/libusb_windows.cmake`)
+  with WinUSB's RAW_IO turned on for the stream's endpoint (libusb never sets it, and without it WinUSB passes
+  bulk reads to the controller one at a time). `KEPYUR_RAW_IO=0` turns it off, to compare. Building it needs
+  `git submodule update --init third_party/libusb`.
 - Tested on Windows 11 with a Cudy WU1400 (2026-12-08): set up, replugs and live video work. Reboot, Windows
   Update and Undo are not checked yet.
 

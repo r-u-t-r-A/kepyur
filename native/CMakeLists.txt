@@ -32,6 +32,8 @@ set(KEPYUR_RADIO_SOURCES radio/radio.cpp radio/watch_analog.cpp radio/watch_hdz.
 if(KEPYUR_RADIO)
   if(ANDROID)
     include(cmake/libusb_android.cmake)  # libusb from source + a pkg-config file devourer can find
+  elseif(WIN32)
+    include(cmake/libusb_windows.cmake)  # the same for Windows, with WinUSB's RAW_IO (see there)
   endif()
   # wifi-sdr assembles the on-chip streamer with mipsel binutils (shell.nix: KEPYUR_MIPS_PREFIX)
   if(DEFINED ENV{KEPYUR_MIPS_PREFIX})
@@ -40,7 +42,7 @@ if(KEPYUR_RADIO)
     set(MIPS_OBJCOPY "$ENV{KEPYUR_MIPS_PREFIX}objcopy" CACHE FILEPATH "")
   endif()
   add_subdirectory(${KEPYUR_ROOT}/third_party/wifi-sdr wifi-sdr EXCLUDE_FROM_ALL)
-  if(ANDROID)
+  if(ANDROID OR WIN32)
     target_link_libraries(devourer PUBLIC usb-1.0-static)
   endif()
   add_library(kepyur_radio STATIC ${KEPYUR_RADIO_SOURCES})
@@ -176,10 +178,13 @@ if(NOT ANDROID)
     target_include_directories(kp_desktop_sim PRIVATE radio)
     target_link_libraries(kp_desktop_sim PRIVATE kepyur_dsp hdz_dsp wsdrcore Threads::Threads)
     target_compile_options(kp_desktop_sim PRIVATE -O2 -Wall)
-    if(WIN32)  # Winsock; the adapters' driver state (tools/windrv.cpp) and starting Kepyur-driver.exe
+    if(WIN32)  # Winsock; the adapters' driver state (tools/windrv.cpp) and starting Kepyur-driver.exe; sleep_for
       foreach(t kp_desktop kp_desktop_sim)
-        target_sources(${t} PRIVATE tools/windrv.cpp tools/kp_desktop.rc)
+        target_sources(${t} PRIVATE tools/windrv.cpp tools/kp_desktop.rc tools/win_sleep.cpp)
         target_link_libraries(${t} PRIVATE ws2_32 setupapi cfgmgr32 shell32)
+        # sleep_for to the microsecond (tools/win_sleep.cpp): Windows' Sleep made the adapter's bring-up take minutes
+        target_link_options(${t} PRIVATE
+          "-Wl,--wrap=_ZNSt11this_thread11__sleep_forENSt6chrono8durationIxSt5ratioILx1ELx1EEEENS1_IxS2_ILx1ELx1000000000EEEE")
       endforeach()
     endif()
     # kp_live with a simulated receiver that plays a recording back as a tunable adapter (KP_SIM_FILE):

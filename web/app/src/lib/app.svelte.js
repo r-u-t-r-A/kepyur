@@ -12,12 +12,16 @@ export const ADAPTERS = [0x0115, 0x012d, 0x0138].map((productId) => ({ vendorId:
 export const ours = (d) => ADAPTERS.some((a) => a.vendorId === d.vendorId && a.productId === d.productId);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const LOG_LINES = 300;
+// the adapter's bring-up: ~2 s on Linux; Windows' USB control transfers are slower (thousands of register writes)
+const OPEN_MS = 60000;
 const DRIVER_MS = 330000; // Kepyur-driver: the user's permission prompt, then the install (kp_desktop gives up at 5 min)
 
 export function createApp({ radio, usb, prefs, now = () => performance.now() }) {
   const tracker = new SignalTracker();
   const log = []; // the last LOG_LINES lines, always (Copy details, ?debug)
   let switching = false; // the USB 3 switch: the adapter disconnects on purpose
+  let switchedAt = -Infinity; // when it was last asked for: never twice in a row (a card that keeps coming back at
+  // USB 2, or that drops off again, would otherwise be switched over and over)
   let lastWatchKey = '';
   let watchingHz = 0, watchingKind = ANALOG;
   let testPlan = [], testRunning = false, testResults = [];
@@ -66,7 +70,7 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
   radio.on('osd', (e) => (app.osd = e));
   radio.on('painted', (m) => (app.painted = m));
 
-  const cmd = (text) => radio.cmd(text);
+  const cmd = (text, opts) => radio.cmd(text, opts);
 
   function setState(s) {
     app.state = s;
@@ -82,6 +86,15 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
 
   async function paired() {
     return (await usb.getDevices()).filter(ours);
+  }
+
+  // the adapters plugged in all have their driver (always so for WebUSB, which has no driver field)
+  async function driverReady(ms, stale) {
+    for (const end = now() + ms; ; await sleep(250)) {
+      const list = await paired();
+      if (stale() || (list.length && !needingDriver(list).length)) return true;
+      if (now() > end) return false;
+    }
   }
 
   function waitForAdapter(ms) {
@@ -132,9 +145,13 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
       await radio.ready();
       if (stale()) return;
       switching = true;
-      const sw = await cmd('usb3');
+      const again = now() - switchedAt < 30000;
+      const sw = again ? { ok: true, text: 'skipped: switched less than 30 s ago' } : await cmd('usb3');
       if (stale()) return (switching = false);
-      if (sw.text.startsWith('Requested')) {
+      if (again) addLog(`usb3: ${sw.text}`);
+      // wifi-sdr's result names are lower case ("requested", "not_needed", "already_tried")
+      if (/^requested/i.test(sw.text)) {
+        switchedAt = now();
         setState(AppState.SWITCHING);
         const back = await waitForAdapter(8000);
         if (stale()) return (switching = false);
@@ -144,12 +161,26 @@ export function createApp({ radio, usb, prefs, now = () => performance.now() }) 
         }
         await sleep(300);
         if (stale()) return (switching = false);
+        // Windows (desktop app): at USB 3 the adapter is on another port, where Windows installs its driver first
+        if (!(await driverReady(30000, stale))) {
+          switching = false;
+          if (stale()) return;
+          addLog('adapter back after the USB 3 switch, but without its driver');
+          return setState(AppState.NEEDS_DRIVER);
+        }
+        if (stale()) return (switching = false);
         setState(AppState.OPENING);
       }
       switching = false;
-      const op = await cmd('open');
+      const op = await cmd('open', { timeoutMs: OPEN_MS });
       if (stale()) return;
       if (!op.ok) {
+        // a register read or write that failed mid-bring-up: the port's USB 3 link (seen on one Windows PC's port
+        // while another USB 3 port worked: 2026-12-08)
+        if (/rtw_read|rtw_write|iostream|LIBUSB_ERROR_IO/i.test(op.text))
+          return fail('The adapter stopped answering over USB',
+            "This USB port doesn't carry the adapter reliably at USB 3 speed. Plug it straight into another USB 3 port on the computer (not a front-panel port, hub or extension cable), then try again.",
+            op.text);
         const access = /access|claim|busy|LIBUSB_ERROR|permission|denied/i.test(op.text);
         return access
           ? fail('Could not open the adapter', 'Close other programs or tabs using it. On Windows, set up the driver first.', op.text, true)

@@ -66,6 +66,8 @@ test('open_timeout_lands_on_error', async () => {
   const s = setup({ silent: ['open'] });
   const done = s.app.connect(false);
   await vi.advanceTimersByTimeAsync(15000);
+  expect(s.app.state).toBe(AppState.OPENING); // the bring-up gets a minute (Windows' USB is slower)
+  await vi.advanceTimersByTimeAsync(45000);
   await done;
   expect(s.app.state).toBe(AppState.ERROR);
   expect(s.app.errorDetail).toMatch(/timeout: open/);
@@ -79,7 +81,7 @@ test('no_paired_adapter_without_a_click_waits', async () => {
 });
 
 test('usb3_switch_then_open', async () => {
-  const s = setup({ replies: { usb3: 'Requested' } });
+  const s = setup({ replies: { usb3: 'requested' } }); // wifi-sdr's name for it, as kp_desktop and the worker send it
   const done = s.app.connect(false);
   await vi.waitFor(() => expect(s.app.state).toBe(AppState.SWITCHING));
   s.usb.replug(); // the adapter comes back as SuperSpeed
@@ -301,4 +303,42 @@ test('broken_driver_shows_setup_without_connect', async () => {
   s.usb.setDriver('error');
   await vi.waitFor(() => expect(s.app.state).toBe(AppState.NEEDS_DRIVER));
   expect(s.worker.sent).not.toContain('open');
+});
+
+test('usb3_switch_only_once_in_a_row', async () => {
+  // a card that drops off again right after the switch is not switched over and over
+  const s = setup({ replies: { usb3: 'requested' } });
+  const done = s.app.connect(false);
+  await vi.waitFor(() => expect(s.app.state).toBe(AppState.SWITCHING));
+  s.usb.replug();
+  await done;
+  expect(s.app.state).toBe(AppState.RUNNING);
+  s.usb.unplug();
+  s.usb.replug();
+  await vi.waitFor(() => expect(s.app.state).toBe(AppState.RUNNING));
+  expect(s.worker.sent.filter((c) => c === 'usb3').length).toBe(1);
+});
+
+test('usb3_switch_waits_for_windows_driver', async () => {
+  // Windows: at USB 3 the adapter is a new device that gets its driver a few seconds later
+  const s = setup({ replies: { usb3: 'requested' } });
+  s.usb.setDriver('winusb');
+  const done = s.app.connect(false);
+  await vi.waitFor(() => expect(s.app.state).toBe(AppState.SWITCHING));
+  s.usb.replug();
+  s.usb.setDriver('none'); // listed, but Windows is still installing its driver there
+  await new Promise((r) => setTimeout(r, 800));
+  expect(s.worker.sent).not.toContain('open');
+  s.usb.setDriver('winusb');
+  await done;
+  expect(s.app.state).toBe(AppState.RUNNING);
+});
+
+test('usb_io_error_suggests_another_port', async () => {
+  // a USB 3 port that drops register transfers mid-bring-up (another port works)
+  const s = setup({ replies: { open: { ok: false, text: 'rtw_read: iostream error' } } });
+  await s.app.connect(false);
+  expect(s.app.state).toBe(AppState.ERROR);
+  expect(s.app.errorTitle).toMatch(/stopped answering/);
+  expect(s.app.errorBody).toMatch(/another USB 3 port/);
 });
